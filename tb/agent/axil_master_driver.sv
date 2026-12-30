@@ -19,6 +19,8 @@ class axil_master_driver extends uvm_driver #(axil_item);
 
   semaphore        wr_sem;
   semaphore        rd_sem;
+  semaphore        b_sem;     // one response phase at a time (early_addr)
+  semaphore        r_sem;
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -30,6 +32,8 @@ class axil_master_driver extends uvm_driver #(axil_item);
     vif    = cfg.vif;
     wr_sem = new(1);
     rd_sem = new(1);
+    b_sem  = new(1);
+    r_sem  = new(1);
   endfunction
 
   task run_phase(uvm_phase phase);
@@ -45,13 +49,15 @@ class axil_master_driver extends uvm_driver #(axil_item);
         wr_sem.get(1);
         fork
           automatic axil_item t = req;
-          begin drive_write(t); wr_sem.put(1); end
+          automatic bit early = cfg.early_addr;
+          begin drive_write(t, early); if (!early) wr_sem.put(1); end
         join_none
       end else begin
         rd_sem.get(1);
         fork
           automatic axil_item t = req;
-          begin drive_read(t); rd_sem.put(1); end
+          automatic bit early = cfg.early_addr;
+          begin drive_read(t, early); if (!early) rd_sem.put(1); end
         join_none
       end
       seq_item_port.item_done();
@@ -67,7 +73,7 @@ class axil_master_driver extends uvm_driver #(axil_item);
   endtask
 
   //--------------------------------------------------------------------------
-  task drive_write(axil_item t);
+  task drive_write(axil_item t, bit early);
     fork
       // ---- AW channel
       begin
@@ -88,18 +94,21 @@ class axil_master_driver extends uvm_driver #(axil_item);
         vif.wvalid <= 1'b0;
       end
     join
+    if (early) wr_sem.put(1);        // next write may present AW/W now
     // ---- B channel
+    b_sem.get(1);
     repeat (t.bready_delay) @(vif.mst_cb);
     vif.bready <= 1'b1;
     do @(vif.mst_cb); while (vif.mst_cb.bvalid !== 1'b1);
     t.resp = vif.mst_cb.bresp;
     vif.bready <= 1'b0;
+    b_sem.put(1);
     t.done = 1'b1;
     `uvm_info("DRV", {"done  ", t.convert2string()}, UVM_HIGH)
   endtask
 
   //--------------------------------------------------------------------------
-  task drive_read(axil_item t);
+  task drive_read(axil_item t, bit early);
     // ---- AR channel
     repeat (t.ar_delay) @(vif.mst_cb);
     vif.araddr  <= t.addr;
@@ -107,13 +116,16 @@ class axil_master_driver extends uvm_driver #(axil_item);
     vif.arvalid <= 1'b1;
     do @(vif.mst_cb); while (vif.mst_cb.arready !== 1'b1);
     vif.arvalid <= 1'b0;
+    if (early) rd_sem.put(1);        // next read may present AR now
     // ---- R channel
+    r_sem.get(1);
     repeat (t.rready_delay) @(vif.mst_cb);
     vif.rready <= 1'b1;
     do @(vif.mst_cb); while (vif.mst_cb.rvalid !== 1'b1);
     t.data = vif.mst_cb.rdata;
     t.resp = vif.mst_cb.rresp;
     vif.rready <= 1'b0;
+    r_sem.put(1);
     t.done = 1'b1;
     `uvm_info("DRV", {"done  ", t.convert2string()}, UVM_HIGH)
   endtask

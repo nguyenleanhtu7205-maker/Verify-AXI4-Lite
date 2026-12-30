@@ -51,12 +51,15 @@ module tb_top;
   //--------------------------------------------------------------------------
   // DUT
   //--------------------------------------------------------------------------
+  // +define+DUT_DEFAULT_MAP: keep the address map given by the RTL defaults
   axil_interconnect_1x4 #(
+`ifndef DUT_DEFAULT_MAP
+    .SLV_BASE(SLV_BASE_PACKED),
+    .SLV_MASK(SLV_MASK_PACKED),
+`endif
     .ADDR_W  (32),
     .DATA_W  (32),
-    .NUM_SLV (NS),
-    .SLV_BASE(SLV_BASE_PACKED),
-    .SLV_MASK(SLV_MASK_PACKED)
+    .NUM_SLV (NS)
   ) dut (
     .aclk           (aclk),
     .aresetn        (aresetn),
@@ -199,6 +202,20 @@ module tb_top;
 
   COV_IC_UNMAPPED_WR: cover property (@(posedge aclk) disable iff (!aresetn) $rose(wr_unmapped));
   COV_IC_UNMAPPED_RD: cover property (@(posedge aclk) disable iff (!aresetn) $rose(rd_unmapped));
+
+  // Activity summary of the properties above (see axil_protocol_checker.sv)
+  bit [6:0] ic_a_hit;
+  bit [1:0] ic_c_hit;
+  always @(posedge aclk) begin
+    if (aresetn) begin
+      ic_a_hit[4:0] = '1;                                  // IC_*_ONEHOT
+      if (wr_unmapped) begin ic_a_hit[5] = 1'b1; ic_c_hit[0] = 1'b1; end
+      if (rd_unmapped) begin ic_a_hit[6] = 1'b1; ic_c_hit[1] = 1'b1; end
+    end
+  end
+
+  final $display("[SVA_HIT] IC assert=%0d/7 cover=%0d/2 A=%b C=%b",
+                 $countones(ic_a_hit), $countones(ic_c_hit), ic_a_hit, ic_c_hit);
 
   //--------------------------------------------------------------------------
   // UVM start-up, waveform, watchdog

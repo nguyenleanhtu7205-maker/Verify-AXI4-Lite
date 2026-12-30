@@ -10,6 +10,10 @@
 //   AXIL_B_AFTER_AW_W : BVALID only after both AW and W handshakes
 //   AXIL_R_AFTER_AR   : RVALID only after an AR handshake
 //   AXIL_*_RESP  : EXOKAY is illegal in AXI4-Lite
+//
+//   At the end of simulation one [SVA_HIT] line per port reports which
+//   assertions were activated and which cover properties were hit, so that the
+//   numbers are available from the log without a coverage database viewer.
 //==============================================================================
 `timescale 1ns/1ps
 
@@ -169,5 +173,37 @@ module axil_protocol_checker #(
                                     (aw_cnt == w_cnt));
   COV_RD_WR_SAME  : cover property (@(posedge aclk) disable iff (!aresetn)
                                     awvalid && awready && arvalid && arready);
+
+  //--------------------------------------------------------------------------
+  // Activity summary (sticky flags, one bit per property, in source order).
+  // An assertion counts as activated once its antecedent has been true.
+  //--------------------------------------------------------------------------
+  bit [20:0] a_hit;   // assertions
+  bit [7:0]  c_hit;   // cover properties
+
+  always @(posedge aclk) begin
+    if (!aresetn) begin
+      a_hit[0] = 1'b1;                                     // RST_VALID_LOW
+    end else begin
+      if (awvalid && !awready) begin a_hit[2:1]  = '1; c_hit[0] = 1'b1; end
+      if (wvalid  && !wready ) begin a_hit[4:3]  = '1; c_hit[1] = 1'b1; end
+      if (bvalid  && !bready ) begin a_hit[6:5]  = '1; c_hit[2] = 1'b1; end
+      if (arvalid && !arready) begin a_hit[8:7]  = '1; c_hit[3] = 1'b1; end
+      if (rvalid  && !rready ) begin a_hit[10:9] = '1; c_hit[4] = 1'b1; end
+      a_hit[11] = 1'b1;                                    // CTRL_X
+      if (awvalid) a_hit[12] = 1'b1;                       // AW_X
+      if (wvalid ) a_hit[13] = 1'b1;                       // W_X
+      if (bvalid ) begin a_hit[14] = 1'b1; a_hit[17] = 1'b1; a_hit[19] = 1'b1; end // B_X, B_RESP, B_AFTER_AW_W
+      if (arvalid) a_hit[15] = 1'b1;                       // AR_X
+      if (rvalid ) begin a_hit[16] = 1'b1; a_hit[18] = 1'b1; a_hit[20] = 1'b1; end // R_X, R_RESP, R_AFTER_AR
+      if (awvalid && awready && wvalid && wready)    c_hit[5] = 1'b1; // AW_W_SAME
+      if (wvalid && wready && !(awvalid && awready) &&
+          (aw_cnt == w_cnt))                         c_hit[6] = 1'b1; // W_BEFORE_AW
+      if (awvalid && awready && arvalid && arready)  c_hit[7] = 1'b1; // RD_WR_SAME
+    end
+  end
+
+  final $display("[SVA_HIT] %s assert=%0d/21 cover=%0d/8 A=%b C=%b",
+                 NAME, $countones(a_hit), $countones(c_hit), a_hit, c_hit);
 
 endmodule : axil_protocol_checker

@@ -208,7 +208,9 @@ class axil_full_test extends axil_error_test;
     axil_b2b_seq        s5 = axil_b2b_seq::type_id::create("s5");
     axil_random_seq     s6 = axil_random_seq::type_id::create("s6");
     axil_error_seq      s7 = axil_error_seq::type_id::create("s7");
+    axil_early_addr_seq s8 = axil_early_addr_seq::type_id::create("s8");
     s7.env_cfg = cfg;
+    s8.env_cfg = cfg;
     s0.start(env.mst_agt.sqr);
     s1.start(env.mst_agt.sqr);
     s2.start(env.mst_agt.sqr);
@@ -217,5 +219,6 @@ class axil_full_test extends axil_error_test;
     s5.start(env.mst_agt.sqr);
     s6.start(env.mst_agt.sqr);
     s7.start(env.mst_agt.sqr);
+    s8.start(env.mst_agt.sqr);
   endtask
 endclass

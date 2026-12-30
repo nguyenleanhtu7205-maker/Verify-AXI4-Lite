@@ -10,7 +10,8 @@
 #   make clean
 #
 # Variables: TEST, SEED (number or "random"), VERB (UVM_LOW/MEDIUM/HIGH),
-#            COV=1/0, WAVE=1/0, UVM_HOME (default CDNS-1.2)
+#            COV=1/0, WAVE=1/0, UVM_HOME (default CDNS-1.2),
+#            DEFMAP=1: DUT keeps the default address map of the RTL
 #==============================================================================
 
 TEST     ?= axil_smoke_test
@@ -19,6 +20,7 @@ VERB     ?= UVM_LOW
 COV      ?= 1
 WAVE     ?= 0
 UVM_HOME ?= CDNS-1.2
+DEFMAP   ?= 0
 
 LOG_DIR  := logs
 COV_DIR  := cov_work
@@ -40,6 +42,11 @@ ifeq ($(COV),1)
 endif
 ifeq ($(WAVE),1)
   RUN_OPTS += -input waves.tcl
+endif
+
+ifeq ($(DEFMAP),1)
+  DEFMAP_OPT := +define+DUT_DEFAULT_MAP
+  XRUN_OPTS  += $(DEFMAP_OPT)
 endif
 
 .PHONY: run gui regress merge report sanity clean dirs
@@ -64,7 +71,7 @@ report: dirs
 	imc -exec cov_report.tcl
 
 sanity: dirs
-	xrun -64bit -sv -timescale 1ns/1ps -access +rwc \
+	xrun -64bit -sv -timescale 1ns/1ps -access +rwc $(DEFMAP_OPT) \
 	     ../rtl/axil_interconnect_1x4.sv ../tb/sanity/axil_slave_bfm.sv \
 	     ../tb/sanity/tb_sanity.sv -top tb_sanity -l $(LOG_DIR)/sanity.log
 

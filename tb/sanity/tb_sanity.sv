@@ -51,8 +51,11 @@ module tb_sanity;
   wire [3:0]   m_arvalid, m_arready, m_rvalid, m_rready;
 
   axil_interconnect_1x4 #(
+`ifndef DUT_DEFAULT_MAP
     .SLV_BASE({S3_BASE, S2_BASE, S1_BASE, S0_BASE}),
-    .SLV_MASK({S3_MASK, S2_MASK, S1_MASK, S0_MASK})
+    .SLV_MASK({S3_MASK, S2_MASK, S1_MASK, S0_MASK}),
+`endif
+    .NUM_SLV(4)
   ) dut (
     .aclk(aclk), .aresetn(aresetn),
     .s_axil_awaddr(awaddr), .s_axil_awprot(awprot), .s_axil_awvalid(awvalid), .s_axil_awready(awready),

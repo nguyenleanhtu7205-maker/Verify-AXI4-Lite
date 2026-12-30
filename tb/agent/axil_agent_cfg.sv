@@ -14,6 +14,10 @@ class axil_agent_cfg extends uvm_object;
   uvm_active_passive_enum is_active = UVM_ACTIVE;
   int                   id        = -1;     // -1 master port, 0..3 slave index
 
+  //---------------------------------------------- master driver
+  // 1: present the next address/data while the previous response is pending
+  bit           early_addr = 0;
+
   //---------------------------------------------- slave responder timing
   // Delays are picked uniformly in [min:max] for every transaction.
   int unsigned  awready_dly_min = 0, awready_dly_max = 3;

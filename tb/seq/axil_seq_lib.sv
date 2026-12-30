@@ -12,6 +12,8 @@
 //   axil_b2b_seq         : non-blocking back-to-back traffic, zero delays
 //   axil_order_seq       : AW-before-W, W-before-AW, same-cycle AW/W
 //   axil_error_seq       : SLVERR windows (S1, S3) and DECERR holes
+//   axil_early_addr_seq  : next AW/AR presented before the previous response,
+//                          so AWVALID/ARVALID have to wait for READY
 //==============================================================================
 
 //------------------------------------------------------------------------------
@@ -293,3 +295,35 @@ class axil_error_seq extends axil_base_seq;
     end
   endtask
 endclass : axil_error_seq
+
+//------------------------------------------------------------------------------
+class axil_early_addr_seq extends axil_base_seq;
+  `uvm_object_utils(axil_early_addr_seq)
+
+  axil_env_cfg env_cfg;
+  int unsigned num_txn = 200;      // writes, then the same number of reads
+
+  function new(string name = "axil_early_addr_seq"); super.new(name); endfunction
+
+  task body();
+    if (env_cfg == null) `uvm_fatal("NOCFG", "axil_early_addr_seq needs env_cfg")
+    env_cfg.mst_cfg.early_addr = 1;
+    repeat (num_txn) begin
+      axil_item t = axil_item::type_id::create("t");
+      if (!t.randomize() with { kind == AXIL_WRITE; aw_delay <= 2; w_delay <= 2; })
+        `uvm_fatal("RAND", "randomization failed")
+      wr_addrs.push_back(t.addr);
+      send(t, 0);
+    end
+    wait_all();                    // no read/write overlap on the same word
+    foreach (wr_addrs[i]) begin
+      axil_item t = axil_item::type_id::create("t");
+      if (!t.randomize() with { kind == AXIL_READ; ar_delay <= 2; })
+        `uvm_fatal("RAND", "randomization failed")
+      t.addr = wr_addrs[i];
+      send(t, 0);
+    end
+    wait_all();
+    env_cfg.mst_cfg.early_addr = 0;
+  endtask
+endclass : axil_early_addr_seq
